@@ -619,284 +619,63 @@ local function updateBars(humanoid, dt)
 end
 
 
---------------------------------------------------
--- ABILITY UI (rebuilt from the supplied AbilityContainer RBXM)
---------------------------------------------------
--- The reference is a transparent, lower-right container with a horizontal
--- list of square image cards. Each card has full-card artwork, a key label,
--- an ability name, a centered cooldown readout, and a small recharge meter.
--- The Slasher's own ability icons are used in place of the template's item art.
-
+-- ability bar (rebuilt from Frame_AbilityContainer: horizontal list of icon buttons)
 local container = Instance.new("Frame")
-container.Name = "SlasherAbilityContainer"
+container.Name = "AbilityContainer"
 container.AnchorPoint = Vector2.new(1, 1)
 container.Position = UDim2.new(1, -20, 1, -20)
-container.Size = UDim2.new(0.65, 0, 0.09, 35)
-container.BackgroundColor3 = Color3.new(0, 0, 0)
+container.Size = UDim2.fromOffset(0, 64)
+container.AutomaticSize = Enum.AutomaticSize.X
 container.BackgroundTransparency = 1
-container.BorderSizePixel = 0
-container.Interactable = true
 container.Parent = gui
-
 local list = Instance.new("UIListLayout")
-list.Name = "AbilityCardLayout"
 list.FillDirection = Enum.FillDirection.Horizontal
-list.HorizontalAlignment = Enum.HorizontalAlignment.Left
-list.VerticalAlignment = Enum.VerticalAlignment.Top
+list.HorizontalAlignment = Enum.HorizontalAlignment.Center
 list.SortOrder = Enum.SortOrder.LayoutOrder
-list.Padding = UDim.new(0, 10)
+list.Padding = UDim.new(0, 8)
 list.Parent = container
 
-local abilityTitles = {
-	Slash = "Slash",
-	Behead = "Behead",
-	GashingWound = "Gashing Wound",
-	RagingPace = "Raging Pace",
-}
-
--- These are the four icons declared by the Slasher character module.
--- ab.Icon takes precedence so other killer definitions can supply their own art.
-local abilityIcons = {
-	Slash = "rbxassetid://97183429269286",
-	Behead = "rbxassetid://115283980500353",
-	GashingWound = "rbxassetid://96900331272883",
-	RagingPace = "rbxassetid://86530225037587",
-}
-
-local abilityHints = {
-	Slash = "Bleeds on hit",
-	Behead = "Wide strike • Helpless",
-	GashingWound = "Multi-hit grab",
-	RagingPace = "Enrage • reveal target",
-}
-
-local templateFont
-pcall(function()
-	templateFont = Font.new("rbxasset://fonts/families/AccanthisADFStd.json")
-end)
-
-local function makeAbilityText(parent, name, size, position, anchorPoint, strokeTransparency)
-	local text = Instance.new("TextLabel")
-	text.Name = name
-	text.AnchorPoint = anchorPoint
-	text.Position = position
-	text.Size = size
-	text.BackgroundTransparency = 1
-	text.BorderSizePixel = 0
-	text.TextColor3 = Color3.new(1, 1, 1)
-	text.TextSize = 14
-	text.TextScaled = true
-	text.TextWrapped = true
-	text.TextStrokeColor3 = Color3.new(0, 0, 0)
-	text.TextStrokeTransparency = strokeTransparency
-	text.TextTransparency = 0
-	text.TextXAlignment = Enum.TextXAlignment.Right
-	text.TextYAlignment = Enum.TextYAlignment.Center
-	text.Active = false
-	text.ZIndex = 1
-	if templateFont then
-		text.FontFace = templateFont
-	else
-		text.Font = Enum.Font.Garamond
-	end
-	text.Parent = parent
-	return text
-end
-
-local function getAbilityKeyLabel(ab)
-	if ab.KeyLabel then
-		return tostring(ab.KeyLabel)
-	end
-	if ab.Key then
-		local keyName = ab.Key.Name or tostring(ab.Key)
-		if keyName == "MouseButton1" then
-			return "M1"
-		elseif keyName == "MouseButton2" then
-			return "M2"
-		end
-		return keyName
-	end
-	return ""
+local function label(parent, size, pos, anchor)
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Size = size
+	t.Position = pos
+	t.AnchorPoint = anchor or Vector2.zero
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.TextStrokeTransparency = 0.3
+	t.Font = Enum.Font.GothamBold
+	t.TextScaled = true
+	t.Active = false
+	t.Parent = parent
+	return t
 end
 
 local slots = {}
-local observedCooldowns = {}
-
 for i, ab in ipairs(def.Abilities) do
-	local icon = ab.Icon or abilityIcons[ab.Id] or ""
-	local title = abilityTitles[ab.Id] or ab.Name or ab.Id
-	local hint = abilityHints[ab.Id] or ""
-
-	-- ImageButton card: the square shape is imposed by the child aspect constraint.
-	local button = Instance.new("ImageButton")
-	button.Name = "Ability_" .. tostring(ab.Id)
-	button.LayoutOrder = i
-	button.AnchorPoint = Vector2.new(0, 0)
-	button.Position = UDim2.new(0, 0, 0, 0)
-	button.Size = UDim2.new(1, 0, 1, 0)
-	button.BackgroundColor3 = Color3.new(1, 1, 1)
-	button.BackgroundTransparency = 1
-	button.BorderSizePixel = 0
-	button.AutoButtonColor = true
-	button.Image = icon
-	button.ImageColor3 = Color3.fromRGB(100, 100, 100)
-	button.ImageTransparency = 0
-	button.TileSize = UDim2.new(1, 0, 1, 0)
-	button.ScaleType = Enum.ScaleType.Stretch
-	button.Active = true
-	button.Sink = true
-	button.Interactable = true
-	button.Selectable = true
-	button.ZIndex = 1
-	button.Parent = container
-
-	local aspect = Instance.new("UIAspectRatioConstraint")
-	aspect.Name = "SquareCardRatio"
-	aspect.AspectRatio = 1
-	aspect.Parent = button
-
-	-- Full-card artwork layer. It intentionally sits above the muted button art,
-	-- matching the reference's duplicated ImageButton/ImageLabel image arrangement.
-	local clipping = Instance.new("Frame")
-	clipping.Name = "ArtworkClip"
-	clipping.AnchorPoint = Vector2.new(0, 1)
-	clipping.Position = UDim2.new(0, 0, 1, 0)
-	clipping.Size = UDim2.new(1, 0, 1, 0)
-	clipping.BackgroundColor3 = Color3.new(1, 1, 1)
-	clipping.BackgroundTransparency = 1
-	clipping.BorderSizePixel = 0
-	clipping.ClipsDescendants = true
-	clipping.ZIndex = 1
-	clipping.Parent = button
-
-	local artwork = Instance.new("ImageLabel")
-	artwork.Name = "AbilityArtwork"
-	artwork.AnchorPoint = Vector2.new(0, 1)
-	artwork.Position = UDim2.new(0, 0, 1, 0)
-	artwork.Size = UDim2.new(1, 0, 1, 0)
-	artwork.BackgroundColor3 = Color3.new(1, 1, 1)
-	artwork.BackgroundTransparency = 1
-	artwork.BorderSizePixel = 0
-	artwork.Image = icon
-	artwork.ImageColor3 = Color3.new(1, 1, 1)
-	artwork.ImageTransparency = 0
-	artwork.ScaleType = Enum.ScaleType.Stretch
-	artwork.ZIndex = 1
-	artwork.Parent = clipping
-
-	-- Cooldown timer in the center, with the reference's thick soft black outline.
-	local cooldown = makeAbilityText(
-		button,
-		"CooldownReadout",
-		UDim2.new(0.8, 0, 0.5, 0),
-		UDim2.new(0.5, 0, 0.5, 0),
-		Vector2.new(0.5, 0.5),
-		1
-	)
-	cooldown.Text = ""
-
-	local cooldownStroke = Instance.new("UIStroke")
-	cooldownStroke.Name = "CooldownTextOutline"
-	cooldownStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
-	cooldownStroke.Color = Color3.new(0, 0, 0)
-	cooldownStroke.Thickness = 3
-	cooldownStroke.Transparency = 0.5
-	cooldownStroke.ZIndex = 1
-	cooldownStroke.Parent = cooldown
-
-	-- Top key label.
-	local keyLabel = makeAbilityText(
-		button,
-		"AbilityKey",
-		UDim2.new(1, 10, 0.25, 0),
-		UDim2.new(0.5, 0, 0, 0),
-		Vector2.new(0.5, 0),
-		0
-	)
-	keyLabel.Text = getAbilityKeyLabel(ab)
-
-	-- Bottom-right ability title.
-	local nameLabel = makeAbilityText(
-		button,
-		"AbilityTitle",
-		UDim2.new(1, 10, 0.25, 0),
-		UDim2.new(0.5, 0, 1, 0),
-		Vector2.new(0.5, 1),
-		0
-	)
-	nameLabel.Text = title
-
-	-- Charge count label is retained in the same position as the reference.
-	local charges = makeAbilityText(
-		button,
-		"ChargeCount",
-		UDim2.new(1, 10, 0.25, 0),
-		UDim2.new(0.5, 0, 0, -4),
-		Vector2.new(0.5, 1),
-		0
-	)
-	if ab.Charges ~= nil and type(ab.Charges) ~= "function" then
-		charges.Text = tostring(ab.Charges)
-	else
-		charges.Text = ""
-	end
-
-	-- Small centered recharge meter. The fill contracts as the cooldown runs down.
-	local recharge = Instance.new("Frame")
-	recharge.Name = "RechargeMeter"
-	recharge.AnchorPoint = Vector2.new(0.5, 0.5)
-	recharge.Position = UDim2.new(0.5, 0, -0.15, 0)
-	recharge.Size = UDim2.new(0.7, 0, 0.25, 0)
-	recharge.BackgroundColor3 = Color3.new(0, 0, 0)
-	recharge.BackgroundTransparency = 0.4
-	recharge.BorderSizePixel = 0
-	recharge.Visible = false
-	recharge.ZIndex = 1
-	recharge.Parent = button
-
-	local progress = Instance.new("Frame")
-	progress.Name = "RechargeProgress"
-	progress.AnchorPoint = Vector2.new(0, 0.5)
-	progress.Position = UDim2.new(0, 0, 0.5, 0)
-	progress.Size = UDim2.new(1, 0, 1, 0)
-	progress.BackgroundColor3 = Color3.fromRGB(217, 217, 217)
-	progress.BackgroundTransparency = 0
-	progress.BorderSizePixel = 0
-	progress.ZIndex = 1
-	progress.Parent = recharge
-
-	-- Hidden hint field is part of the source layout; keep it hidden by default.
-	local flavor = makeAbilityText(
-		button,
-		"AbilityHint",
-		UDim2.new(1, 10, 0.2, 0),
-		UDim2.new(0.5, 0, -0.2, 0),
-		Vector2.new(0.5, 0),
-		0
-	)
-	flavor.Text = hint
-	flavor.Visible = false
-
-	local scale = Instance.new("UIScale")
-	scale.Name = "AbilityCardScale"
-	scale.Scale = 1
-	scale.Parent = button
-
-	button.MouseButton1Click:Connect(function()
+	local btn = Instance.new("ImageButton")
+	btn.Name = ab.Id
+	btn.LayoutOrder = i
+	btn.Size = UDim2.fromOffset(64, 64)
+	btn.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+	btn.BackgroundTransparency = 0.25
+	btn.BorderSizePixel = 0
+	btn.AutoButtonColor = false
+	btn.Image = ab.Icon or ""
+	btn.Parent = container
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(200, 200, 200)
+	stroke.Thickness = 1.5
+	stroke.Parent = btn
+	local key = label(btn, UDim2.fromOffset(22, 16), UDim2.fromOffset(4, 3))
+	key.Text = ab.KeyLabel or (ab.Key and ab.Key.Name) or "?"
+	local cd = label(btn, UDim2.fromScale(0.8, 0.45), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5))
+	btn.Active, btn.Interactable = true, true
+	task.defer(function() btn.Active, btn.Interactable = true, true end)
+	btn.MouseButton1Click:Connect(function()
 		Core.UseAbility(ab.Id)
 	end)
-
-	slots[ab.Id] = {
-		Button = button,
-		Artwork = artwork,
-		Cooldown = cooldown,
-		Recharge = recharge,
-		Progress = progress,
-		Key = keyLabel,
-		Title = nameLabel,
-		Charges = charges,
-		Hint = flavor,
-	}
+	slots[ab.Id] = { Button = btn, Cd = cd }
 end
 
 --------------------------------------------------
@@ -951,23 +730,11 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	-- HUD and ability recharge state
+	-- HUD
 	updateBars(hum, dt)
 	for id, s in pairs(slots) do
-		local left = math.max(tonumber(Core.CooldownLeft(id)) or 0, 0)
-		if left > 0 then
-			observedCooldowns[id] = math.max(observedCooldowns[id] or left, left)
-			local total = math.max(observedCooldowns[id], left)
-			s.Cooldown.Text = string.format("%.1f", left)
-			s.Recharge.Visible = true
-			s.Progress.Size = UDim2.new(math.clamp(left / total, 0, 1), 0, 1, 0)
-			s.Artwork.ImageColor3 = Color3.fromRGB(100, 100, 100)
-		else
-			observedCooldowns[id] = nil
-			s.Cooldown.Text = ""
-			s.Recharge.Visible = false
-			s.Progress.Size = UDim2.new(1, 0, 1, 0)
-			s.Artwork.ImageColor3 = Color3.new(1, 1, 1)
-		end
+		local left = Core.CooldownLeft(id)
+		s.Cd.Text = left > 0 and string.format("%.1f", left) or ""
+		s.Button.ImageColor3 = left > 0 and Color3.fromRGB(90, 90, 90) or Color3.new(1, 1, 1)
 	end
 end)
