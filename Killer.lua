@@ -619,211 +619,283 @@ local function updateBars(humanoid, dt)
 end
 
 
--- ability bar (customized layout based on the supplied RBXM template)
+--------------------------------------------------
+-- ABILITY UI (rebuilt from the supplied AbilityContainer RBXM)
+--------------------------------------------------
+-- The reference is a transparent, lower-right container with a horizontal
+-- list of square image cards. Each card has full-card artwork, a key label,
+-- an ability name, a centered cooldown readout, and a small recharge meter.
+-- The Slasher's own ability icons are used in place of the template's item art.
+
 local container = Instance.new("Frame")
-container.Name = "MoveDeck"
+container.Name = "SlasherAbilityContainer"
 container.AnchorPoint = Vector2.new(1, 1)
 container.Position = UDim2.new(1, -20, 1, -20)
-container.Size = UDim2.fromOffset(0, 108)
-container.AutomaticSize = Enum.AutomaticSize.X
+container.Size = UDim2.new(0.65, 0, 0.09, 35)
+container.BackgroundColor3 = Color3.new(0, 0, 0)
 container.BackgroundTransparency = 1
+container.BorderSizePixel = 0
+container.Interactable = true
 container.Parent = gui
 
 local list = Instance.new("UIListLayout")
+list.Name = "AbilityCardLayout"
 list.FillDirection = Enum.FillDirection.Horizontal
-list.HorizontalAlignment = Enum.HorizontalAlignment.Right
-list.VerticalAlignment = Enum.VerticalAlignment.Bottom
+list.HorizontalAlignment = Enum.HorizontalAlignment.Left
+list.VerticalAlignment = Enum.VerticalAlignment.Top
 list.SortOrder = Enum.SortOrder.LayoutOrder
-list.Padding = UDim.new(0, 9)
+list.Padding = UDim.new(0, 10)
 list.Parent = container
 
--- Display names and hints describe what the Slasher module actually does.
--- These are presentation-only: the original ability IDs and input behavior stay intact.
-local abilityStyle = {
-	Slash = {
-		Title = "Bloodletting",
-		Icon = "╱",
-		Flavor = "Bleeds on hit",
-	},
-	Behead = {
-		Title = "Execution",
-		Icon = "✥",
-		Flavor = "Wide hit • helpless",
-	},
-	GashingWound = {
-		Title = "Gash Sequence",
-		Icon = "⌁",
-		Flavor = "Grab • chained strikes",
-	},
-	RagingPace = {
-		Title = "Enrage",
-		Icon = "◉",
-		Flavor = "Power up • reveal target",
-	},
+local abilityTitles = {
+	Slash = "Slash",
+	Behead = "Behead",
+	GashingWound = "Gashing Wound",
+	RagingPace = "Raging Pace",
 }
 
-local function makeText(parent, name, size, position, anchor, fontSize)
+-- These are the four icons declared by the Slasher character module.
+-- ab.Icon takes precedence so other killer definitions can supply their own art.
+local abilityIcons = {
+	Slash = "rbxassetid://97183429269286",
+	Behead = "rbxassetid://115283980500353",
+	GashingWound = "rbxassetid://96900331272883",
+	RagingPace = "rbxassetid://86530225037587",
+}
+
+local abilityHints = {
+	Slash = "Bleeds on hit",
+	Behead = "Wide strike • Helpless",
+	GashingWound = "Multi-hit grab",
+	RagingPace = "Enrage • reveal target",
+}
+
+local templateFont
+pcall(function()
+	templateFont = Font.new("rbxasset://fonts/families/AccanthisADFStd.json")
+end)
+
+local function makeAbilityText(parent, name, size, position, anchorPoint, strokeTransparency)
 	local text = Instance.new("TextLabel")
 	text.Name = name
-	text.BackgroundTransparency = 1
-	text.Size = size
+	text.AnchorPoint = anchorPoint
 	text.Position = position
-	text.AnchorPoint = anchor or Vector2.zero
-	text.Font = Enum.Font.GothamBold
-	text.TextColor3 = Color3.fromRGB(242, 238, 235)
-	text.TextSize = fontSize or 14
-	text.TextScaled = false
+	text.Size = size
+	text.BackgroundTransparency = 1
+	text.BorderSizePixel = 0
+	text.TextColor3 = Color3.new(1, 1, 1)
+	text.TextSize = 14
+	text.TextScaled = true
 	text.TextWrapped = true
-	text.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-	text.TextStrokeTransparency = 0.55
+	text.TextStrokeColor3 = Color3.new(0, 0, 0)
+	text.TextStrokeTransparency = strokeTransparency
+	text.TextTransparency = 0
+	text.TextXAlignment = Enum.TextXAlignment.Right
+	text.TextYAlignment = Enum.TextYAlignment.Center
 	text.Active = false
-	text.ZIndex = 5
+	text.ZIndex = 1
+	if templateFont then
+		text.FontFace = templateFont
+	else
+		text.Font = Enum.Font.Garamond
+	end
 	text.Parent = parent
 	return text
 end
 
-local slots = {}
-for i, ab in ipairs(def.Abilities) do
-	local style = abilityStyle[ab.Id] or {
-		Title = ab.Name or ab.Id,
-		Icon = "◇",
-		Flavor = "Special ability",
-	}
+local function getAbilityKeyLabel(ab)
+	if ab.KeyLabel then
+		return tostring(ab.KeyLabel)
+	end
+	if ab.Key then
+		local keyName = ab.Key.Name or tostring(ab.Key)
+		if keyName == "MouseButton1" then
+			return "M1"
+		elseif keyName == "MouseButton2" then
+			return "M2"
+		end
+		return keyName
+	end
+	return ""
+end
 
+local slots = {}
+local observedCooldowns = {}
+
+for i, ab in ipairs(def.Abilities) do
+	local icon = ab.Icon or abilityIcons[ab.Id] or ""
+	local title = abilityTitles[ab.Id] or ab.Name or ab.Id
+	local hint = abilityHints[ab.Id] or ""
+
+	-- ImageButton card: the square shape is imposed by the child aspect constraint.
 	local button = Instance.new("ImageButton")
-	button.Name = "Move_" .. ab.Id
+	button.Name = "Ability_" .. tostring(ab.Id)
 	button.LayoutOrder = i
-	button.Size = UDim2.fromOffset(104, 108)
-	button.BackgroundColor3 = Color3.fromRGB(20, 18, 19)
-	button.BackgroundTransparency = 0.04
+	button.AnchorPoint = Vector2.new(0, 0)
+	button.Position = UDim2.new(0, 0, 0, 0)
+	button.Size = UDim2.new(1, 0, 1, 0)
+	button.BackgroundColor3 = Color3.new(1, 1, 1)
+	button.BackgroundTransparency = 1
 	button.BorderSizePixel = 0
-	button.AutoButtonColor = false
-	button.Image = ""
-	button.ClipsDescendants = true
+	button.AutoButtonColor = true
+	button.Image = icon
+	button.ImageColor3 = Color3.fromRGB(100, 100, 100)
+	button.ImageTransparency = 0
+	button.TileSize = UDim2.new(1, 0, 1, 0)
+	button.ScaleType = Enum.ScaleType.Stretch
+	button.Active = true
+	button.Sink = true
+	button.Interactable = true
+	button.Selectable = true
 	button.ZIndex = 1
 	button.Parent = container
 
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 7)
-	corner.Parent = button
+	local aspect = Instance.new("UIAspectRatioConstraint")
+	aspect.Name = "SquareCardRatio"
+	aspect.AspectRatio = 1
+	aspect.Parent = button
 
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(112, 79, 76)
-	stroke.Thickness = 1.35
-	stroke.Transparency = 0.12
-	stroke.Parent = button
+	-- Full-card artwork layer. It intentionally sits above the muted button art,
+	-- matching the reference's duplicated ImageButton/ImageLabel image arrangement.
+	local clipping = Instance.new("Frame")
+	clipping.Name = "ArtworkClip"
+	clipping.AnchorPoint = Vector2.new(0, 1)
+	clipping.Position = UDim2.new(0, 0, 1, 0)
+	clipping.Size = UDim2.new(1, 0, 1, 0)
+	clipping.BackgroundColor3 = Color3.new(1, 1, 1)
+	clipping.BackgroundTransparency = 1
+	clipping.BorderSizePixel = 0
+	clipping.ClipsDescendants = true
+	clipping.ZIndex = 1
+	clipping.Parent = button
 
-	local gradient = Instance.new("UIGradient")
-	gradient.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(53, 38, 39)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(17, 16, 18)),
-	})
-	gradient.Rotation = 90
-	gradient.Parent = button
+	local artwork = Instance.new("ImageLabel")
+	artwork.Name = "AbilityArtwork"
+	artwork.AnchorPoint = Vector2.new(0, 1)
+	artwork.Position = UDim2.new(0, 0, 1, 0)
+	artwork.Size = UDim2.new(1, 0, 1, 0)
+	artwork.BackgroundColor3 = Color3.new(1, 1, 1)
+	artwork.BackgroundTransparency = 1
+	artwork.BorderSizePixel = 0
+	artwork.Image = icon
+	artwork.ImageColor3 = Color3.new(1, 1, 1)
+	artwork.ImageTransparency = 0
+	artwork.ScaleType = Enum.ScaleType.Stretch
+	artwork.ZIndex = 1
+	artwork.Parent = clipping
 
-	local iconPanel = Instance.new("Frame")
-	iconPanel.Name = "GlyphPanel"
-	iconPanel.AnchorPoint = Vector2.new(0.5, 0)
-	iconPanel.Position = UDim2.new(0.5, 0, 0, 18)
-	iconPanel.Size = UDim2.fromOffset(48, 42)
-	iconPanel.BackgroundColor3 = Color3.fromRGB(8, 8, 9)
-	iconPanel.BackgroundTransparency = 0.18
-	iconPanel.BorderSizePixel = 0
-	iconPanel.ZIndex = 2
-	iconPanel.Parent = button
-
-	local iconCorner = Instance.new("UICorner")
-	iconCorner.CornerRadius = UDim.new(0, 5)
-	iconCorner.Parent = iconPanel
-
-	local glyph = makeText(
-		iconPanel,
-		"Glyph",
-		UDim2.fromScale(1, 1),
-		UDim2.fromScale(0, 0),
-		nil,
-		30
-	)
-	glyph.Text = style.Icon
-	glyph.TextColor3 = Color3.fromRGB(231, 190, 177)
-	glyph.TextStrokeTransparency = 0.8
-	glyph.ZIndex = 3
-
-	local key = makeText(
+	-- Cooldown timer in the center, with the reference's thick soft black outline.
+	local cooldown = makeAbilityText(
 		button,
-		"InputHint",
-		UDim2.fromOffset(34, 17),
-		UDim2.fromOffset(5, 3),
-		nil,
-		11
-	)
-	key.TextXAlignment = Enum.TextXAlignment.Left
-	key.TextYAlignment = Enum.TextYAlignment.Center
-	key.Text = ab.KeyLabel or (ab.Key and ab.Key.Name) or "?"
-
-	local title = makeText(
-		button,
-		"MoveTitle",
-		UDim2.new(1, -8, 0, 17),
-		UDim2.new(0, 4, 1, -36),
-		nil,
-		11
-	)
-	title.Text = style.Title
-	title.TextXAlignment = Enum.TextXAlignment.Center
-	title.TextYAlignment = Enum.TextYAlignment.Center
-
-	local flavor = makeText(
-		button,
-		"MoveFlavor",
-		UDim2.new(1, -8, 0, 13),
-		UDim2.new(0, 4, 1, -20),
-		nil,
-		8
-	)
-	flavor.Font = Enum.Font.Gotham
-	flavor.TextColor3 = Color3.fromRGB(174, 158, 155)
-	flavor.TextStrokeTransparency = 1
-	flavor.Text = style.Flavor
-	flavor.TextXAlignment = Enum.TextXAlignment.Center
-
-	-- This dark veil and timer sit above the artwork while the move recharges.
-	local overlay = Instance.new("Frame")
-	overlay.Name = "RechargeVeil"
-	overlay.Size = UDim2.fromScale(1, 1)
-	overlay.BackgroundColor3 = Color3.fromRGB(5, 5, 6)
-	overlay.BackgroundTransparency = 0.27
-	overlay.BorderSizePixel = 0
-	overlay.Visible = false
-	overlay.ZIndex = 6
-	overlay.Parent = button
-
-	local overlayCorner = Instance.new("UICorner")
-	overlayCorner.CornerRadius = UDim.new(0, 7)
-	overlayCorner.Parent = overlay
-
-	local cooldown = makeText(
-		overlay,
-		"RechargeTime",
-		UDim2.fromScale(1, 0.34),
-		UDim2.fromScale(0.5, 0.52),
+		"CooldownReadout",
+		UDim2.new(0.8, 0, 0.5, 0),
+		UDim2.new(0.5, 0, 0.5, 0),
 		Vector2.new(0.5, 0.5),
-		21
+		1
 	)
-	cooldown.TextColor3 = Color3.fromRGB(255, 235, 230)
-	cooldown.TextStrokeTransparency = 0.25
 	cooldown.Text = ""
 
-	button.Active, button.Interactable = true, true
+	local cooldownStroke = Instance.new("UIStroke")
+	cooldownStroke.Name = "CooldownTextOutline"
+	cooldownStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	cooldownStroke.Color = Color3.new(0, 0, 0)
+	cooldownStroke.Thickness = 3
+	cooldownStroke.Transparency = 0.5
+	cooldownStroke.ZIndex = 1
+	cooldownStroke.Parent = cooldown
+
+	-- Top key label.
+	local keyLabel = makeAbilityText(
+		button,
+		"AbilityKey",
+		UDim2.new(1, 10, 0.25, 0),
+		UDim2.new(0.5, 0, 0, 0),
+		Vector2.new(0.5, 0),
+		0
+	)
+	keyLabel.Text = getAbilityKeyLabel(ab)
+
+	-- Bottom-right ability title.
+	local nameLabel = makeAbilityText(
+		button,
+		"AbilityTitle",
+		UDim2.new(1, 10, 0.25, 0),
+		UDim2.new(0.5, 0, 1, 0),
+		Vector2.new(0.5, 1),
+		0
+	)
+	nameLabel.Text = title
+
+	-- Charge count label is retained in the same position as the reference.
+	local charges = makeAbilityText(
+		button,
+		"ChargeCount",
+		UDim2.new(1, 10, 0.25, 0),
+		UDim2.new(0.5, 0, 0, -4),
+		Vector2.new(0.5, 1),
+		0
+	)
+	if ab.Charges ~= nil and type(ab.Charges) ~= "function" then
+		charges.Text = tostring(ab.Charges)
+	else
+		charges.Text = ""
+	end
+
+	-- Small centered recharge meter. The fill contracts as the cooldown runs down.
+	local recharge = Instance.new("Frame")
+	recharge.Name = "RechargeMeter"
+	recharge.AnchorPoint = Vector2.new(0.5, 0.5)
+	recharge.Position = UDim2.new(0.5, 0, -0.15, 0)
+	recharge.Size = UDim2.new(0.7, 0, 0.25, 0)
+	recharge.BackgroundColor3 = Color3.new(0, 0, 0)
+	recharge.BackgroundTransparency = 0.4
+	recharge.BorderSizePixel = 0
+	recharge.Visible = false
+	recharge.ZIndex = 1
+	recharge.Parent = button
+
+	local progress = Instance.new("Frame")
+	progress.Name = "RechargeProgress"
+	progress.AnchorPoint = Vector2.new(0, 0.5)
+	progress.Position = UDim2.new(0, 0, 0.5, 0)
+	progress.Size = UDim2.new(1, 0, 1, 0)
+	progress.BackgroundColor3 = Color3.fromRGB(217, 217, 217)
+	progress.BackgroundTransparency = 0
+	progress.BorderSizePixel = 0
+	progress.ZIndex = 1
+	progress.Parent = recharge
+
+	-- Hidden hint field is part of the source layout; keep it hidden by default.
+	local flavor = makeAbilityText(
+		button,
+		"AbilityHint",
+		UDim2.new(1, 10, 0.2, 0),
+		UDim2.new(0.5, 0, -0.2, 0),
+		Vector2.new(0.5, 0),
+		0
+	)
+	flavor.Text = hint
+	flavor.Visible = false
+
+	local scale = Instance.new("UIScale")
+	scale.Name = "AbilityCardScale"
+	scale.Scale = 1
+	scale.Parent = button
+
 	button.MouseButton1Click:Connect(function()
 		Core.UseAbility(ab.Id)
 	end)
 
 	slots[ab.Id] = {
 		Button = button,
-		Cd = cooldown,
-		Overlay = overlay,
-		Stroke = stroke,
+		Artwork = artwork,
+		Cooldown = cooldown,
+		Recharge = recharge,
+		Progress = progress,
+		Key = keyLabel,
+		Title = nameLabel,
+		Charges = charges,
+		Hint = flavor,
 	}
 end
 
@@ -879,14 +951,23 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	-- HUD
+	-- HUD and ability recharge state
 	updateBars(hum, dt)
 	for id, s in pairs(slots) do
-		local left = Core.CooldownLeft(id)
-		s.Cd.Text = left > 0 and string.format("%.1f", left) or ""
-		s.Overlay.Visible = left > 0
-		s.Stroke.Color = left > 0
-			and Color3.fromRGB(75, 65, 65)
-			or Color3.fromRGB(145, 91, 83)
+		local left = math.max(tonumber(Core.CooldownLeft(id)) or 0, 0)
+		if left > 0 then
+			observedCooldowns[id] = math.max(observedCooldowns[id] or left, left)
+			local total = math.max(observedCooldowns[id], left)
+			s.Cooldown.Text = string.format("%.1f", left)
+			s.Recharge.Visible = true
+			s.Progress.Size = UDim2.new(math.clamp(left / total, 0, 1), 0, 1, 0)
+			s.Artwork.ImageColor3 = Color3.fromRGB(100, 100, 100)
+		else
+			observedCooldowns[id] = nil
+			s.Cooldown.Text = ""
+			s.Recharge.Visible = false
+			s.Progress.Size = UDim2.new(1, 0, 1, 0)
+			s.Artwork.ImageColor3 = Color3.new(1, 1, 1)
+		end
 	end
 end)
