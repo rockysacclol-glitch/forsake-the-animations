@@ -624,7 +624,7 @@ local container = Instance.new("Frame")
 container.Name = "MoveDeck"
 container.AnchorPoint = Vector2.new(1, 1)
 container.Position = UDim2.new(1, -20, 1, -20)
-container.Size = UDim2.fromOffset(0, 104)
+container.Size = UDim2.fromOffset(0, 108)
 container.AutomaticSize = Enum.AutomaticSize.X
 container.BackgroundTransparency = 1
 container.Parent = gui
@@ -637,26 +637,28 @@ list.SortOrder = Enum.SortOrder.LayoutOrder
 list.Padding = UDim.new(0, 9)
 list.Parent = container
 
+-- Display names and hints describe what the Slasher module actually does.
+-- These are presentation-only: the original ability IDs and input behavior stay intact.
 local abilityStyle = {
 	Slash = {
-		Title = "Rend",
-		Icon = "⚔",
-		Flavor = "Quick strike",
+		Title = "Bloodletting",
+		Icon = "╱",
+		Flavor = "Bleeds on hit",
 	},
 	Behead = {
-		Title = "Final Cut",
-		Icon = "✦",
-		Flavor = "Heavy execution",
+		Title = "Execution",
+		Icon = "✥",
+		Flavor = "Wide hit • helpless",
 	},
 	GashingWound = {
-		Title = "Rupture",
-		Icon = "☠",
-		Flavor = "Multi-hit assault",
+		Title = "Gash Sequence",
+		Icon = "⌁",
+		Flavor = "Grab • chained strikes",
 	},
 	RagingPace = {
-		Title = "Bloodrush",
+		Title = "Enrage",
 		Icon = "◉",
-		Flavor = "Enter a frenzy",
+		Flavor = "Power up • reveal target",
 	},
 }
 
@@ -691,7 +693,7 @@ for i, ab in ipairs(def.Abilities) do
 	local button = Instance.new("ImageButton")
 	button.Name = "Move_" .. ab.Id
 	button.LayoutOrder = i
-	button.Size = UDim2.fromOffset(88, 104)
+	button.Size = UDim2.fromOffset(104, 108)
 	button.BackgroundColor3 = Color3.fromRGB(20, 18, 19)
 	button.BackgroundTransparency = 0.04
 	button.BorderSizePixel = 0
@@ -723,7 +725,7 @@ for i, ab in ipairs(def.Abilities) do
 	iconPanel.Name = "GlyphPanel"
 	iconPanel.AnchorPoint = Vector2.new(0.5, 0)
 	iconPanel.Position = UDim2.new(0.5, 0, 0, 18)
-	iconPanel.Size = UDim2.fromOffset(48, 43)
+	iconPanel.Size = UDim2.fromOffset(48, 42)
 	iconPanel.BackgroundColor3 = Color3.fromRGB(8, 8, 9)
 	iconPanel.BackgroundTransparency = 0.18
 	iconPanel.BorderSizePixel = 0
@@ -762,8 +764,8 @@ for i, ab in ipairs(def.Abilities) do
 	local title = makeText(
 		button,
 		"MoveTitle",
-		UDim2.new(1, -8, 0, 16),
-		UDim2.new(0, 4, 1, -35),
+		UDim2.new(1, -8, 0, 17),
+		UDim2.new(0, 4, 1, -36),
 		nil,
 		11
 	)
@@ -774,8 +776,8 @@ for i, ab in ipairs(def.Abilities) do
 	local flavor = makeText(
 		button,
 		"MoveFlavor",
-		UDim2.new(1, -8, 0, 12),
-		UDim2.new(0, 4, 1, -19),
+		UDim2.new(1, -8, 0, 13),
+		UDim2.new(0, 4, 1, -20),
 		nil,
 		8
 	)
