@@ -738,7 +738,3 @@ RunService.RenderStepped:Connect(function(dt)
 		s.Button.ImageColor3 = left > 0 and Color3.fromRGB(90, 90, 90) or Color3.new(1, 1, 1)
 	end
 end)
-		s.Cd.Text = left > 0 and string.format("%.1f", left) or ""
-		s.Button.ImageColor3 = left > 0 and Color3.fromRGB(90, 90, 90) or Color3.new(1, 1, 1)
-	end
-end)
