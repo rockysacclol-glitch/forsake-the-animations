@@ -1,0 +1,6 @@
+{
+  "core": "core.lua",
+  "characters": ["slasher.lua"],
+  "killer": "killer.lua",
+  "survivor": "survivor.lua"
+}
