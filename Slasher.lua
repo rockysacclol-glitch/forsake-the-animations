@@ -19,6 +19,7 @@ local ACTION = Enum.AnimationPriority.Action
 local def = {
 	Name = "Slasher",
 	Role = "Killer",
+	RenderImage = S("rbxassetid://76124973495134", "rbxassetid://86157931388382"),
 	Health = S(3000, 1250),
 	Speed = S(10, 9),
 	SprintSpeed = S(30, 28),
